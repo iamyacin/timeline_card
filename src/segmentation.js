@@ -3,12 +3,12 @@ import {
     GPS_TIMELINE_UNAVAILABLE,
     haversineMeters,
     isUnknownCommandError,
-    resolvePlaceNameEntity,
+    resolvePlacesChildEntity,
     startOfDay,
     toLatLon,
     toPoint,
 } from "./utils.js";
-import {resolveStaySegments} from "./reverse-geocoding.js";
+import {PLACES_CHILD_KEYS, resolveStaySegments} from "./reverse-geocoding.js";
 import {resolveActivities} from "./activity.js";
 
 export function segmentTimeline(points, config, zones) {
@@ -96,12 +96,8 @@ function detectStays(points, config) {
             const radius = maxDistance(center, cluster);
             const nextPoint = points[lastInIndex + 1];
             stays.push({
-                startIndex: i,
-                endIndex: lastInIndex,
-                start: points[i].timestamp,
-                end: nextPoint ? nextPoint.timestamp : points[lastInIndex].timestamp,
-                center,
-                radius,
+                startIndex: i, endIndex: lastInIndex, start: points[i].timestamp,
+                end: nextPoint ? nextPoint.timestamp : points[lastInIndex].timestamp, center, radius,
             });
             i = lastInIndex + 1;
         } else {
@@ -112,14 +108,11 @@ function detectStays(points, config) {
 }
 
 function meanCenter(cluster) {
-    const sum = cluster.reduce(
-        (acc, point) => {
-            acc.lat += point.lat;
-            acc.lon += point.lon;
-            return acc;
-        },
-        {lat: 0, lon: 0},
-    );
+    const sum = cluster.reduce((acc, point) => {
+        acc.lat += point.lat;
+        acc.lon += point.lon;
+        return acc;
+    }, {lat: 0, lon: 0},);
     return {lat: sum.lat / cluster.length, lon: sum.lon / cluster.length};
 }
 
@@ -135,14 +128,8 @@ function maxDistance(center, cluster) {
 function buildStaySegment(stay, zones) {
     const zone = resolveZone(stay.center, zones);
     return {
-        type: "stay",
-        start: stay.start,
-        end: stay.end,
-        durationMs: stay.end - stay.start,
-        center: stay.center,
-        radius: stay.radius,
-        zoneName: zone ? zone.name : null,
-        zoneIcon: zone ? zone.icon : null,
+        type: "stay", start: stay.start, end: stay.end, durationMs: stay.end - stay.start, center: stay.center,
+        radius: stay.radius, zoneName: zone ? zone.name : null, zoneIcon: zone ? zone.icon : null,
     };
 }
 
@@ -156,11 +143,7 @@ function buildMoveSegment(points, startPoint = null) {
     const start = points[0].timestamp;
     const end = points[points.length - 1].timestamp;
     return {
-        type: "move",
-        start,
-        end,
-        durationMs: end - start,
-        distanceM: distance,
+        type: "move", start, end, durationMs: end - start, distanceM: distance,
         points: startPoint ? [startPoint, ...points] : points,
     };
 }
@@ -185,42 +168,17 @@ function collectZones(hass) {
     return states
         .filter((state) => state.entity_id?.startsWith("zone.") && state.attributes?.passive !== true)
         .map((state) => ({
-            id: state.entity_id.replace("zone.", ""),
-            name: state.attributes?.friendly_name || state.entity_id,
-            icon: state.attributes?.icon || null,
-            lat: Number(state.attributes?.latitude),
-            lon: Number(state.attributes?.longitude),
-            radius: Number(state.attributes?.radius) || 100,
+            id: state.entity_id.replace("zone.", ""), name: state.attributes?.friendly_name || state.entity_id,
+            icon: state.attributes?.icon || null, lat: Number(state.attributes?.latitude),
+            lon: Number(state.attributes?.longitude), radius: Number(state.attributes?.radius) || 100,
         }))
         .filter((zone) => Number.isFinite(zone.lat) && Number.isFinite(zone.lon));
 }
 
-async function fetchEntityHistory(hass, entityId, date, historySource = "recorder") {
-    if (!hass || !entityId) return [];
-    const historyPadding = 6 * 60 * 60 * 1000;
-    const message = {
-        type: historySource === "gps_timeline"
-            ? "gps_timeline/history_during_period"
-            : "history/history_during_period",
-        start_time: new Date(startOfDay(date).getTime() - historyPadding).toISOString(),
-        end_time: new Date(endOfDay(date).getTime() + historyPadding).toISOString(),
-        entity_ids: [entityId],
-        minimal_response: false,
-        no_attributes: false,
-        significant_changes_only: false,
-    };
-
-    let response;
-    try {
-        response = await callWS(hass, message);
-    } catch (error) {
-        if (historySource === "gps_timeline" && isUnknownCommandError(error)) {
-            throw new Error(GPS_TIMELINE_UNAVAILABLE);
-        }
-        throw error;
-    }
-    const states = extractEntityStates(response, entityId);
-    return clampHistoryToDay(states, date);
+export function historyEntityIds(config, hass) {
+    const entityIds = config.entities.flatMap(({entity, places_entity, activity_entity}) => [entity, places_entity,
+        ...PLACES_CHILD_KEYS.map((key) => resolvePlacesChildEntity(hass, places_entity, key)), activity_entity,]);
+    return [...new Set(entityIds.filter(Boolean))];
 }
 
 function clampHistoryToDay(states, date) {
@@ -259,56 +217,46 @@ function clampHistoryToDay(states, date) {
     return currentDayStates;
 }
 
-async function callWS(hass, message) {
-    if (typeof hass.callWS === "function") {
-        return hass.callWS(message);
-    }
-    if (hass.connection && typeof hass.connection.sendMessagePromise === "function") {
-        return hass.connection.sendMessagePromise(message);
-    }
-    throw new Error("Home Assistant connection not available");
-}
-
-function extractEntityStates(response, entityId) {
-    if (!response) return [];
-    if (!Array.isArray(response) && typeof response === "object") {
-        const list = response[entityId];
-        return Array.isArray(list) ? list : [];
-    }
-    if (!Array.isArray(response)) return [];
-    if (response.length === 0) return [];
-    if (Array.isArray(response[0])) {
-        return response[0] || [];
-    }
-    return response.filter((state) => state.entity_id === entityId);
-}
 
 export async function getSegmentedTracks(date, config, hass, onQueueUpdate) {
-    const entityEntries = config.entity;
+    const historyPadding = 6 * 60 * 60 * 1000;
+    let history;
+    try {
+        history = await hass.callWS({
+            type: config.history_source === "gps_timeline" ? "gps_timeline/history_during_period" : "history/history_during_period",
+            start_time: new Date(startOfDay(date).getTime() - historyPadding).toISOString(),
+            end_time: new Date(endOfDay(date).getTime() + historyPadding).toISOString(),
+            entity_ids: historyEntityIds(config, hass), minimal_response: false, no_attributes: false,
+            significant_changes_only: false,
+        });
+    } catch (error) {
+        if (config.history_source === "gps_timeline" && isUnknownCommandError(error)) {
+            throw new Error(GPS_TIMELINE_UNAVAILABLE);
+        }
+        throw error;
+    }
+    return segmentTracks(history, date, config, hass, onQueueUpdate);
+}
+
+export function segmentTracks(history, date, config, hass, onQueueUpdate, previousTracks) {
     const zones = collectZones(hass);
-    const historySource = config.history_source === "gps_timeline" ? "gps_timeline" : "recorder";
+    const dayStates = (entityId) => clampHistoryToDay(history[entityId] ?? [], date);
 
-    return await Promise.all(
-        entityEntries.map(async (entry) => {
-            const entityId = entry.entity;
-            const rawStates = await fetchEntityHistory(hass, entityId, date, historySource);
-            const rawPoints = rawStates.map((state) => toPoint(state)).filter(Boolean).filter((p) => p.lat !== 0 || p.lon !== 0);
-            const points = filterSpeedOutliers(rawPoints, config.max_reasonable_speed_kmh);
+    return config.entities.map((entry, index) => {
+        const entityId = entry.entity;
+        const rawPoints = dayStates(entityId).map((state) => toPoint(state)).filter(Boolean)
+                                             .filter((p) => p.point[0] !== 0 || p.point[1] !== 0);
+        const points = filterSpeedOutliers(rawPoints, config.max_reasonable_speed_kmh);
 
-            const placeEntityId = entry.places_entity || null;
-            // Places v3 moved place_name from a state attribute to a separate child sensor
-            const placeNameEntityId = resolvePlaceNameEntity(hass, placeEntityId);
-            const activityEntityId = entry.activity_entity || null;
-            const [placeStates, placeNameStates, activityStates] = await Promise.all([
-                placeEntityId ? fetchEntityHistory(hass, placeEntityId, date, historySource) : [],
-                placeNameEntityId ? fetchEntityHistory(hass, placeNameEntityId, date, historySource) : [],
-                activityEntityId ? fetchEntityHistory(hass, activityEntityId, date, historySource) : [],
-            ]);
+        const placeEntityId = entry.places_entity || null;
+        const activityEntityId = entry.activity_entity || null;
+        const placeStates = dayStates(placeEntityId);
+        const placesChildStates = Object.fromEntries(PLACES_CHILD_KEYS.map((key) => [key,
+            dayStates(resolvePlacesChildEntity(hass, placeEntityId, key))]));
 
-            const baseSegments = segmentTimeline(points, config, zones);
-            resolveStaySegments(baseSegments, placeStates, placeNameStates, date, config.osm_api_key, onQueueUpdate);
-            const segments = resolveActivities(baseSegments, activityStates, date, config.activity_icon_map, zones);
-            return {entityId, placeEntityId, activityEntityId, points, segments};
-        }),
-    );
+        const baseSegments = segmentTimeline(points, config, zones);
+        resolveStaySegments(baseSegments, placeStates, placesChildStates, config.osm_api_key, onQueueUpdate, previousTracks?.[index].segments);
+        const segments = resolveActivities(baseSegments, dayStates(activityEntityId), date, config.activity_icon_map, zones);
+        return {entityId, placeEntityId, activityEntityId, points, segments};
+    });
 }

@@ -19,17 +19,12 @@ export function renderTimeline(segments, locale, config) {
     <div class="${timelineClass.join(" ")}">
       <div class="spine"></div>
       ${entries
-          .map(({segment, index}) =>
-              renderSegment(segment, index, {
-                  locale: locale,
-                  iconMap: config.activity_icon_map || {},
-                  distanceUnit: config.distance_unit || "metric",
-                  hideMoving: Boolean(config.hide_moving),
-                  hideStartTime: index === 0 && segment.type === "stay",
-                  hideEndTime: index === segments.length - 1 && segment.type === "stay",
-              }),
-          )
-          .join("")}
+        .map(({segment, index}) => renderSegment(segment, index, {
+            locale: locale, iconMap: config.activity_icon_map || {}, distanceUnit: config.distance_unit || "metric",
+            hideMoving: Boolean(config.hide_moving), hideStartTime: index === 0 && segment.type === "stay",
+            hideEndTime: index === segments.length - 1 && segment.type === "stay",
+        }),)
+        .join("")}
     </div>
   `;
 }
@@ -39,7 +34,7 @@ function renderSegment(segment, index, options) {
         return `
           <div class="entry stay" data-segment-index="${index}" data-segment-type="stay">
             <div class="left-icon">
-              <div class="icon-ring">
+              <div class="icon-tile">
                 <ha-icon class="stay-icon" icon="${segment.zoneIcon || "mdi:map-marker"}"></ha-icon>
               </div>
             </div>
@@ -48,6 +43,7 @@ function renderSegment(segment, index, options) {
             </div>
             <div class="content location">
               <div class="title">${escapeHtml(segment.zoneName || segment.placeName || localize("timeline.unknown_location"))}</div>
+              ${segment.placeAddress && segment.placeAddress !== segment.placeName ? `<div class="meta address">${escapeHtml(segment.placeAddress)}</div>` : ""}
             </div>
             <div class="content time multiline">
               <div class="meta timerange">${formatTimeRange(segment.start, segment.end, options)}</div>
