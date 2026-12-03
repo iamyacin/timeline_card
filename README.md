@@ -230,7 +230,7 @@ history_source: gps_timeline
 - Add `history_source: gps_timeline` to the card. The card keeps using the same entity IDs; every history query (tracker, Places, place-name and activity sensors) is routed to the archive instead of the recorder.
 - Entities that are not tracked by GPS Timeline return no history, so make sure every configured entity has a matching GPS Timeline entry.
 - Only history archived so far is available. Run the `gps_timeline.backfill` service after installing to import the history still present in the recorder.
-- For Places v3, select the `..._place_name` child sensor as the Places companion in the GPS Timeline entry, otherwise archived place names may be missing for v3 sensors.
+- For Places v3, select the main Places sensor in the GPS Timeline entry. Recent GPS Timeline versions archive its child sensors automatically; older versions require selecting the `..._place_name` child instead.
 - Today's data is refreshed from the archive every minute.
 
 ## Notes
