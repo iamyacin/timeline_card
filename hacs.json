@@ -1,12 +1,5 @@
 {
   "name": "Location Timeline Card",
-  "description": "A custom location timeline card for Home Assistant",
-  "codeowners": ["@iamyacin"],
-  "config_flow": false,
-  "dependencies": [],
-  "documentation": "https://github.com/iamyacin/timeline_card",
-  "domain": "location-timeline-card",
-  "issues": "https://github.com/iamyacin/timeline_card/issues",
   "filename": "timeline_card.js",
   "homeassistant": "2026.10.0"
 }
