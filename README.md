@@ -32,8 +32,20 @@ Location Timeline Card is a custom Lovelace card that builds a **timeline–styl
 
 Requires Home Assistant 2026.10 or newer. On 2026.10 the current location markers don’t have rounded corners yet, this is fixed by updating to 2026.11.
 
-## Installation (HACS)
+## Installation (Marketplace)
 [![Open your Home Assistant instance and open this repository in the Marketplace.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=iamyacin&repository=timeline_card&category=plugin)
+
+On Home Assistant 2026.11 or newer, the Marketplace replaces HACS:
+
+1. Go to **Settings → Marketplace**.
+2. In the upper-right corner, select **Add from link**.
+3. Enter `https://github.com/iamyacin/timeline_card` and select **Add**.
+4. Open **Location Timeline Card** and select **Install**.
+5. Reload your browser to load the new dashboard resource.
+
+The first time you add a repository from a link, the Marketplace asks you to connect your GitHub account.
+
+On Home Assistant 2026.10, use HACS instead:
 
 1. Open **HACS → Frontend → ⋮ → Custom repositories**.
 2. Add this repository URL.
@@ -42,7 +54,7 @@ Requires Home Assistant 2026.10 or newer. On 2026.10 the current location marker
 5. Find **Location Timeline Card** in HACS Frontend and click **Download**.
 6. Restart Home Assistant (or reload frontend resources if prompted).
 
-After installation, ensure the card resource is available in Lovelace (HACS normally registers this automatically).
+After installation, ensure the card resource is available in Lovelace (the Marketplace and HACS normally register it automatically).
 
 ## Manual installation
 
@@ -161,7 +173,7 @@ For stays that are not clearly inside a Home Assistant zone, the card can resolv
 By default, Home Assistant only stores raw GPS coordinates in history. If you want meaningful labels like "Starbucks" or "Main Street 12" instead of just coordinates, you need to configure one of the following options.
 
 1. **Preferred:** configure the [Places integration](https://github.com/custom-components/places) and set `places_entity` on the entity.
-    - Install the Places integration (via HACS) and configure it for your tracked entity.
+    - Install the Places integration (via the Marketplace, or HACS on Home Assistant 2026.10) and configure it for your tracked entity.
     - This integration creates a `sensor.places_*` entity that stores resolved place names.
     - Set that sensor as the [`places_entity`](#per-entity-options) of the tracked entity.
     - This is recommended because Places writes location labels into Home Assistant history. That means:
@@ -227,7 +239,7 @@ entities:
 history_source: gps_timeline
 ```
 
-- Install **GPS Timeline** via HACS and add a config entry for each tracked entity. Select the same Places (and optionally activity) sensors there that you use in the card, so they are archived alongside the GPS points.
+- Install **GPS Timeline** via the Marketplace (or HACS on Home Assistant 2026.10) and add a config entry for each tracked entity. Select the same Places (and optionally activity) sensors there that you use in the card, so they are archived alongside the GPS points.
 - Add `history_source: gps_timeline` to the card. The card keeps using the same entity IDs; every history query (tracker, Places, place-name and activity sensors) is routed to the archive instead of the recorder.
 - Entities that are not tracked by GPS Timeline return no history, so make sure every configured entity has a matching GPS Timeline entry.
 - Only history archived so far is available. Run the `gps_timeline.backfill` service after installing to import the history still present in the recorder.
@@ -243,7 +255,7 @@ history_source: gps_timeline
 
 ## Debug mode
 In some cases for me to properly debug issues, you will need to enable debug mode and send me the logs. If this is necessary, please follow these steps:
-- Upgrade the card to the latest version by going to this repo in HACS, and clicking Update information.
+- Upgrade the card to the latest version from **Settings → Updates** (Marketplace) or HACS.
 - Hard refresh your dashboard with `Shift+F5`
 - Go to this card's configuration, switch to yaml mode, and add the option `debug: true` as a parameter
 - Save the config, you will now see a debug icon appear next to the date picker
